@@ -727,7 +727,7 @@ function Admin(){
    setMessage(saved+' Buscando as vendas do mês no ERP...')
    await data.load()
    setMessage(saved+(await fetchMonthSales(month,weeks)))
-  }catch(e){setParseError((e instanceof Error?e.message:'Falha ao salvar o plano.')+' Se faltar a coluna "plan", execute a migração supabase/migrations/20261214120000_goal_challenge.sql.')}
+  }catch(e){setParseError((e instanceof Error?e.message:'Falha ao salvar o plano.')+' Se faltar a coluna "plan", execute a migração supabase/migrations/20261214113727_goal_challenge.sql.')}
   finally{setPlanSaving(false)}
  }
  async function logout(){await supabase?.auth.signOut();nav('/admin/login')}
