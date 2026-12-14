@@ -65,7 +65,7 @@ function presetRange(key: PresetKey, weeks: GoalWeek[], planWeek: string, custom
 
 type Row = { key: string; label: string; sub: string; sector: Sector | null; revenue: number; gross: number; count: number; refund: number; stars: number; goal: number; tier: Tier | null; erp: { bruto: number; desc: number; cash: number; acres: number } | null }
 
-export default function Reports({ sellers, sales, recognitions, goalWeeks }: { sellers: Seller[]; sales: Sale[]; recognitions: Recognition[]; goalWeeks: GoalWeek[] }) {
+export default function Reports({ sellers, sales, recognitions, goalWeeks, challengeWeeks = [] }: { sellers: Seller[]; sales: Sale[]; recognitions: Recognition[]; goalWeeks: GoalWeek[]; challengeWeeks?: GoalWeek[] }) {
   const t = todayIso()
   const [view, setView] = useState<'period' | 'compare'>('period')
   const [preset, setPreset] = useState<PresetKey>('month')
@@ -119,6 +119,7 @@ export default function Reports({ sellers, sales, recognitions, goalWeeks }: { s
   const ticket = total.count ? total.gross / total.count : 0, prevTicket = prev.count ? prev.gross / prev.count : 0
   const plan = planFor(weeks, start, end)
   const storeGoal = sector === 'all' && sellerId === 'all' ? plan.store : 0
+  const challengeGoal = sector === 'all' && sellerId === 'all' ? planFor(challengeWeeks, start, end).store : 0
   const starsIn = (sid: string) => recognitions.filter(r => r.seller_id === sid && r.recognized_at.slice(0, 10) >= start && r.recognized_at.slice(0, 10) <= end).reduce((n, r) => n + Number(r.stars), 0)
   const totalStars = included.reduce((n, s) => n + starsIn(s.id), 0)
 
@@ -261,7 +262,7 @@ export default function Reports({ sellers, sales, recognitions, goalWeeks }: { s
       <div className="metric-card"><div className="metric-icon green"><ShoppingBag /></div><span>VENDAS</span><strong>{num(total.count)}</strong>{delta(total.count, prev.count)}</div>
       <div className="metric-card"><div className="metric-icon gold"><Target /></div><span>TICKET MÉDIO</span><strong>{money(ticket)}</strong>{delta(ticket, prevTicket)}</div>
       <div className="metric-card"><div className="metric-icon purple"><Undo2 /></div><span>DEVOLUÇÕES</span><strong>{money(total.refund)}</strong><small className="rep-delta">{total.revenue ? pct(total.refund / (total.revenue + total.refund) * 100) + ' do faturamento bruto' : '—'}</small></div>
-      <div className="metric-card"><div className="metric-icon gold"><Target /></div><span>META DO PERÍODO</span><strong>{storeGoal > 0 ? pct(total.revenue / storeGoal * 100) : '—'}</strong><small className="rep-delta">{storeGoal > 0 ? `${shortMoney(total.revenue)} de ${shortMoney(storeGoal)}` : sector !== 'all' || sellerId !== 'all' ? 'Meta da loja só com todos os setores' : 'Sem plano cadastrado no período'}</small></div>
+      <div className="metric-card"><div className="metric-icon gold"><Target /></div><span>META DO PERÍODO</span><strong>{storeGoal > 0 ? pct(total.revenue / storeGoal * 100) : '—'}</strong><small className="rep-delta">{storeGoal > 0 ? `${shortMoney(total.revenue)} de ${shortMoney(storeGoal)}${challengeGoal > 0 ? ` · desafio ${pct(total.revenue / challengeGoal * 100)} de ${shortMoney(challengeGoal)}` : ''}` : sector !== 'all' || sellerId !== 'all' ? 'Meta da loja só com todos os setores' : 'Sem plano cadastrado no período'}</small></div>
       <div className="metric-card"><div className="metric-icon blue"><Star /></div><span>ESTRELAS</span><strong>{num(totalStars)}</strong><small className="rep-delta">Média de {shortMoney(total.revenue / span)} por dia</small></div>
     </div>
 

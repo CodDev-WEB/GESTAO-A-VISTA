@@ -206,6 +206,10 @@ using (bucket_id = 'seller-photos' and public.is_admin());
 alter table public.goals add column if not exists bonus_meta numeric(14,2) not null default 70;
 alter table public.goals add column if not exists bonus_super numeric(14,2) not null default 140;
 alter table public.goals add column if not exists bonus_diamante numeric(14,2) not null default 250;
+alter table public.goals add column if not exists challenge_monthly_target numeric(14,2);
+alter table public.goals add column if not exists challenge_bonus_meta numeric(14,2);
+alter table public.goals add column if not exists challenge_bonus_super numeric(14,2);
+alter table public.goals add column if not exists challenge_bonus_diamante numeric(14,2);
 alter table public.goals add column if not exists growth_salao numeric(6,2);
 alter table public.goals add column if not exists growth_digital numeric(6,2);
 alter table public.goals add column if not exists growth_checkout numeric(6,2);
@@ -236,7 +240,8 @@ create table if not exists public.goal_weeks (
   checkout_diamante numeric(14,2) not null default 0,
   created_at timestamptz not null default now(),
   constraint goal_weeks_dates_check check (end_date >= start_date),
-  constraint goal_weeks_month_week_key unique (month, week_number)
+  plan text not null default 'principal' check (plan in ('principal', 'desafio')),
+  constraint goal_weeks_month_plan_week_key unique (month, plan, week_number)
 );
 
 alter table public.goal_weeks enable row level security;

@@ -21,9 +21,10 @@ type SectorGoal = { id:string; sector:Sector; week_start:string; target:number }
 type Sale = { id:string; seller_id:string; sale_date:string; revenue:number; sales_count:number; gross_revenue?:number; refund_amount?:number }
 type RecentSale = { at:string; employee_id:string; name:string; value:number }
 type Recognition = { id:string; seller_id:string; stars:number; kind:string; title:string; description:string; recognized_at:string }
-type Goal = { month:string; monthly_target:number; daily_target:number; bonus_meta?:number; bonus_super?:number; bonus_diamante?:number; growth_salao?:number|null; growth_digital?:number|null; growth_checkout?:number|null }
+type Goal = { month:string; monthly_target:number; daily_target:number; bonus_meta?:number; bonus_super?:number; bonus_diamante?:number; growth_salao?:number|null; growth_digital?:number|null; growth_checkout?:number|null; challenge_monthly_target?:number|null; challenge_bonus_meta?:number|null; challenge_bonus_super?:number|null; challenge_bonus_diamante?:number|null }
+type PlanKind = 'principal'|'desafio'
 // Semana do plano de meta comercial (datas próprias, ex.: 01 a 08).
-type GoalWeek = { id?:string; month:string; week_number:number; start_date:string; end_date:string; store_target:number; salao_revenue_target:number; digital_revenue_target:number; salao_sales_target:number; digital_conversions_target:number; checkout_ticket_target:number; salao_meta:number; salao_super:number; salao_diamante:number; digital_meta:number; digital_super:number; digital_diamante:number; checkout_meta:number; checkout_super:number; checkout_diamante:number }
+type GoalWeek = { id?:string; plan?:PlanKind; month:string; week_number:number; start_date:string; end_date:string; store_target:number; salao_revenue_target:number; digital_revenue_target:number; salao_sales_target:number; digital_conversions_target:number; checkout_ticket_target:number; salao_meta:number; salao_super:number; salao_diamante:number; digital_meta:number; digital_super:number; digital_diamante:number; checkout_meta:number; checkout_super:number; checkout_diamante:number }
 type Tier = 'meta'|'super'|'diamante'
 type Profile = { id:string; full_name:string; role:'admin'|'viewer'; active:boolean }
 type Period = 'day'|'week'|'month'|'range'
@@ -128,7 +129,7 @@ function useSession(){
  return {user,profile,loading,profileError}
 }
 function useData(){
- const [sellers,setSellers]=useState<Seller[]>(hasSupabase?[]:demoSellers),[sales,setSales]=useState<Sale[]>(hasSupabase?[]:demoSales),[recognitions,setRecognitions]=useState<Recognition[]>(hasSupabase?[]:demoRecognitions),[goals,setGoals]=useState<Goal[]>(hasSupabase?[]:[defaultGoal]),[sectorGoals,setSectorGoals]=useState<SectorGoal[]>([]),[goalWeeks,setGoalWeeks]=useState<GoalWeek[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[updatedAt,setUpdatedAt]=useState<Date|null>(hasSupabase?null:new Date()),[erpSyncedAt,setErpSyncedAt]=useState<Date|null>(null),[recentSales,setRecentSales]=useState<RecentSale[]>([])
+ const [sellers,setSellers]=useState<Seller[]>(hasSupabase?[]:demoSellers),[sales,setSales]=useState<Sale[]>(hasSupabase?[]:demoSales),[recognitions,setRecognitions]=useState<Recognition[]>(hasSupabase?[]:demoRecognitions),[goals,setGoals]=useState<Goal[]>(hasSupabase?[]:[defaultGoal]),[sectorGoals,setSectorGoals]=useState<SectorGoal[]>([]),[goalWeeks,setGoalWeeks]=useState<GoalWeek[]>([]),[challengeWeeks,setChallengeWeeks]=useState<GoalWeek[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[updatedAt,setUpdatedAt]=useState<Date|null>(hasSupabase?null:new Date()),[erpSyncedAt,setErpSyncedAt]=useState<Date|null>(null),[recentSales,setRecentSales]=useState<RecentSale[]>([])
  const load=useCallback(async()=>{
   const client=supabase
   if(!client)return
@@ -160,7 +161,7 @@ function useData(){
    // Últimas vendas do ERP para o rodapé da TV de valores ([] antes da migração ou com a publicação desligada).
    const recent=await client.rpc('erp_recent_sales').then(r=>!r.error&&Array.isArray(r.data)?r.data as RecentSale[]:[],()=>[] as RecentSale[])
    setRecentSales(recent)
-   setSellers(a as unknown as Seller[]);setSales(b as unknown as Sale[]);setRecognitions(c as unknown as Recognition[]);setGoals(d as unknown as Goal[]);setSectorGoals(e as unknown as SectorGoal[]);setGoalWeeks((f as unknown as GoalWeek[]).map(w=>normalizeWeek(w)));setUpdatedAt(new Date())
+   setSellers(a as unknown as Seller[]);setSales(b as unknown as Sale[]);setRecognitions(c as unknown as Recognition[]);setGoals(d as unknown as Goal[]);setSectorGoals(e as unknown as SectorGoal[]);{const weeks=(f as unknown as GoalWeek[]).map(w=>normalizeWeek(w));setGoalWeeks(weeks.filter(w=>w.plan!=='desafio'));setChallengeWeeks(weeks.filter(w=>w.plan==='desafio'))};setUpdatedAt(new Date())
   }catch(e){
    setError(e instanceof Error?e.message:'Não foi possível carregar os dados do Supabase.')
   }finally{setBusy(false)}
@@ -182,7 +183,7 @@ function useData(){
   document.addEventListener('visibilitychange',refresh)
   return()=>{alive=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
  },[load])
- return {sellers,sales,recognitions,goals,sectorGoals,goalWeeks,setSellers,setSales,setRecognitions,setGoals,setSectorGoals,setGoalWeeks,load,busy,error,updatedAt,erpSyncedAt,recentSales}
+ return {sellers,sales,recognitions,goals,sectorGoals,goalWeeks,challengeWeeks,setSellers,setSales,setRecognitions,setGoals,setSectorGoals,setGoalWeeks,load,busy,error,updatedAt,erpSyncedAt,recentSales}
 }
 
 function Avatar({seller,size='md',index=0}:{seller:Seller;size?:'sm'|'md'|'lg'|'xl';index?:number}){
@@ -203,7 +204,7 @@ function rankRows(sellers:Seller[],sales:Sale[],period:Period,date:string,rangeE
   const rows=sales.filter(x=>x.seller_id===s.id&&x.sale_date>=start&&x.sale_date<=end)
   const revenue=rows.reduce((n,x)=>n+Number(x.revenue),0),count=rows.reduce((n,x)=>n+Number(x.sales_count),0)
   const grossRevenue=rows.reduce((n,x)=>n+Number(x.gross_revenue??Math.max(Number(x.revenue),0)),0)
-  return {seller:s,revenue,count,ticket:count?grossRevenue/count:0,sector:s.sector,contribution:0,metricActual:0,quota:0,individual:null as number|null,tier:null as Tier|null}
+  return {seller:s,revenue,count,ticket:count?grossRevenue/count:0,sector:s.sector,contribution:0,metricActual:0,quota:0,individual:null as number|null,tier:null as Tier|null,challengeTier:null as Tier|null}
  }).sort((a,b)=>b.revenue-a.revenue||b.count-a.count||a.seller.full_name.localeCompare(b.seller.full_name,'pt-BR'))
 }
 const periodTag=(p:Period)=>p==='day'?'Hoje':p==='week'?'Esta semana':p==='range'?'Período selecionado':'Este mês'
@@ -258,6 +259,9 @@ const sellerColor=(id:string)=>{let h=0;for(const ch of id)h=(h*31+ch.charCodeAt
 const clock=(d:Date)=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
 const longDate=(iso:string)=>new Date(iso+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'short'}).replace('.','')
 const prefersReducedMotion=()=>typeof window!=='undefined'&&window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+// Selo do nível na meta desafio (segundo plano do mês).
+// short: nas linhas das tabelas, "Des. Super" para caber ao lado do setor e do nível da meta principal.
+function ChallengeTier({tier,short=false}:{tier?:Tier|null;short?:boolean}){return tier?<span className={'tv-tier tv-challenge '+tier} title={'Meta desafio · '+tierLabel(tier)}>{short?'Des. '+(tier==='diamante'?'Diam.':tierLabel(tier)):'Desafio'+(tier!=='meta'?' '+tierLabel(tier):'')}</span>:null}
 function TvAvatar({seller,className}:{seller:Seller;className:string}){
  return <span className={'tv-avatar '+className} style={{background:sellerColor(seller.id)}}>{seller.photo_url?<img src={seller.photo_url} alt=""/>:initial(seller.full_name)}</span>
 }
@@ -347,37 +351,46 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
  const rows=useMemo(()=>rankRows(data.sellers,data.sales,'range',sectorWindow[0],sectorWindow[1]),[data.sellers,data.sales,sectorWindow[0],sectorWindow[1]])
  const shortDay=(iso:string)=>new Date(iso+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})
  const weekName=(w:GoalWeek)=>w.week_number+'ª semana'
- const windowTag=period==='week'&&planWeek?weekName(planWeek)+' · '+shortDay(planWeek.start_date)+' a '+shortDay(planWeek.end_date):period==='day'?(date===today()?'Hoje':shortDay(date)):period==='month'?(monthKey(date)===monthKey(today())?'Este mês':monthLabel(date)):periodTag(period)
+ const windowTag=period==='week'&&planWeek?weekName(planWeek)+' · '+shortDay(planWeek.start_date).slice(0,2)+' a '+shortDay(planWeek.end_date):period==='day'?(date===today()?'Hoje':shortDay(date)):period==='month'?(monthKey(date)===monthKey(today())?'Este mês':monthLabel(date)):periodTag(period)
  // Plano de meta comercial do período (semanas com datas próprias). Sem plano cadastrado, vale a meta semanal antiga por setor.
  const plan=useMemo(()=>planForWindow(data.goalWeeks,sectorWindow[0],sectorWindow[1]),[data.goalWeeks,sectorWindow[0],sectorWindow[1]])
+ // Meta desafio (segundo plano do mês, quando cadastrado): níveis e metas próprios, mostrados junto da meta principal.
+ const challenge=useMemo(()=>planForWindow(data.challengeWeeks,sectorWindow[0],sectorWindow[1]),[data.challengeWeeks,sectorWindow[0],sectorWindow[1]])
  const sectorStats=useMemo(()=>sectors.map(sector=>{
   const members=data.sellers.filter(s=>s.active&&s.can_sell!==false&&s.sector===sector)
   const ids=members.map(s=>s.id),inWindow=salesIn(data.sales,ids,sectorWindow[0],sectorWindow[1])
-  const target=plan.covered?plan.sector[sector]:data.sectorGoals.filter(g=>g.sector===sector).reduce((sum,g)=>sum+Number(g.target)*weekOverlapDays(g.week_start,sectorWindow)/7,0)
+  // Plano sem meta de quantidade (vendas/conversões) para o setor: vale a meta de faturamento do setor.
+  const revenueMode=plan.covered&&sector!=='checkout'&&!(plan.sector[sector]>0)&&plan.revenue[sector]>0
+  const target=revenueMode?plan.revenue[sector]:plan.covered?plan.sector[sector]:data.sectorGoals.filter(g=>g.sector===sector).reduce((sum,g)=>sum+Number(g.target)*weekOverlapDays(g.week_start,sectorWindow)/7,0)
   // Checkout trabalha como equipe: o resultado é a soma das vendedoras contra Meta, Super e Diamante da equipe.
   // Cada uma tem como parte a meta da equipe ÷ número de vendedoras. O ticket médio segue como indicador.
   const teamMode=plan.covered&&sector==='checkout'
   if(teamMode){
    const tiers=plan.individual.checkout,teamTarget=tiers.meta,teamRevenue=sumRevenue(inWindow),ticketTarget=target,ticket=ticketOf(inWindow)
-   return {sector,members,target:teamTarget,actual:teamRevenue,teamMode,teamTier:tierOf(teamRevenue,tiers),ticketPercent:ticketTarget>0?ticket/ticketTarget*100:null,percent:teamTarget>0?teamRevenue/teamTarget*100:0,quotaTarget:members.length?teamTarget/members.length:0}
+   const cTiers=challenge.covered?challenge.individual.checkout:null
+   return {sector,members,target:teamTarget,actual:teamRevenue,teamMode,revenueMode:false,teamTier:tierOf(teamRevenue,tiers),challengeTier:cTiers?tierOf(teamRevenue,cTiers):null,challengePercent:cTiers&&cTiers.meta>0?teamRevenue/cTiers.meta*100:null,ticketPercent:ticketTarget>0?ticket/ticketTarget*100:null,percent:teamTarget>0?teamRevenue/teamTarget*100:0,quotaTarget:members.length?teamTarget/members.length:0}
   }
-  const actual=plan.covered?sumCount(inWindow):sectorActual(sector,data.sales,ids,sectorWindow[0],sectorWindow[1])
-  return {sector,members,target,actual,teamMode,teamTier:null as Tier|null,ticketPercent:null as number|null,percent:target>0?actual/target*100:0,quotaTarget:members.length?target/members.length:0}
- }),[data.sellers,data.sales,data.sectorGoals,plan,sectorWindow[0],sectorWindow[1]])
+  const actual=revenueMode?sumRevenue(inWindow):plan.covered?sumCount(inWindow):sectorActual(sector,data.sales,ids,sectorWindow[0],sectorWindow[1])
+  const cTarget=!challenge.covered?0:revenueMode||!(challenge.sector[sector]>0)?challenge.revenue[sector]:challenge.sector[sector]
+  const cActual=revenueMode||!(challenge.sector[sector]>0)?sumRevenue(inWindow):sumCount(inWindow)
+  return {sector,members,target,actual,teamMode,revenueMode,teamTier:null as Tier|null,challengeTier:null as Tier|null,challengePercent:cTarget>0?cActual/cTarget*100:null,ticketPercent:null as number|null,percent:target>0?actual/target*100:0,quotaTarget:members.length?target/members.length:0}
+ }),[data.sellers,data.sales,data.sectorGoals,plan,challenge,sectorWindow[0],sectorWindow[1]])
  const percentRows=useMemo(()=>{
   const bySector=new Map<string,typeof sectorStats[number]>()
   for(const st of sectorStats)for(const seller of st.members)bySector.set(seller.id,st)
   return rows.filter(r=>bySector.has(r.seller.id)).map(r=>{
    const st=bySector.get(r.seller.id)!,own=salesIn(data.sales,[r.seller.id],sectorWindow[0],sectorWindow[1])
-   const metricActual=st.teamMode?sumRevenue(own):plan.covered?sumCount(own):sectorActual(st.sector,data.sales,[r.seller.id],sectorWindow[0],sectorWindow[1])
+   const metricActual=st.teamMode||st.revenueMode?sumRevenue(own):plan.covered?sumCount(own):sectorActual(st.sector,data.sales,[r.seller.id],sectorWindow[0],sectorWindow[1])
    const quota=st.quotaTarget>0?metricActual/st.quotaTarget*100:0
    const goal=plan.covered&&!st.teamMode?plan.individual[st.sector]:null
    // No Checkout, o % individual é a parte da pessoa na meta da equipe e o nível é o da equipe.
    const individual=st.teamMode?quota:goal&&goal.meta>0?sumRevenue(own)/goal.meta*100:null
    const tier=st.teamMode?st.teamTier:goal?tierOf(sumRevenue(own),goal):null
-   return {...r,sector:st.sector,metricActual,quota,individual,tier,contribution:individual??quota}
+   const cGoal=challenge.covered&&!st.teamMode?challenge.individual[st.sector]:null
+   const challengeTier=st.teamMode?st.challengeTier:cGoal?tierOf(sumRevenue(own),cGoal):null
+   return {...r,sector:st.sector,metricActual,quota,individual,tier,challengeTier,contribution:individual??quota}
   }).sort((a,b)=>b.contribution-a.contribution||b.count-a.count||a.seller.full_name.localeCompare(b.seller.full_name,'pt-BR'))
- },[rows,sectorStats,plan,data.sales,sectorWindow[0],sectorWindow[1]])
+ },[rows,sectorStats,plan,challenge,data.sales,sectorWindow[0],sectorWindow[1]])
  const hasIndividual=percent&&percentRows.some(r=>r.individual!==null)
  const periodEnded=sectorWindow[1]<today()
  const goalState=(value:number,target:number):'none'|'done'|'missed'|'open'=>target<=0?'none':value>=target?'done':periodEnded?'missed':'open'
@@ -400,6 +413,8 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
  const goalActual=planGoal?periodRevenue:monthRevenue
  const goalTitle=!planGoal?(percent?'Meta geral de ':'Meta de ')+monthLabel(date):period==='day'?'Meta do dia '+shortDay(date):period==='week'&&planWeek?'Meta da '+weekName(planWeek):'Meta do período'
  const progress=goalTarget?Math.max(0,Math.min(100,goalActual/goalTarget*100)):0
+ const challengeTarget=planGoal?(challenge.covered?challenge.store:0):Number(savedGoal?.challenge_monthly_target||0)
+ const challengeProgress=challengeTarget>0?goalActual/challengeTarget*100:0
  // O ranking de boas ações é histórico e independente dos filtros de vendas.
  const actionRanking=useMemo(()=>data.sellers.filter(s=>s.active).map(s=>{
   const entries=data.recognitions.filter(r=>r.seller_id===s.id&&r.stars>0)
@@ -426,7 +441,7 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
     <thead><tr><th scope="col">Pos.</th><th scope="col">Vendedora</th>{showTicket&&<th scope="col">Ticket</th>}<th scope="col">{hasIndividual?'% meta':'% cota'}</th><th scope="col">Vendas</th></tr></thead>
     <tbody>{list.map((r,i)=><tr key={r.seller.id} className={i===0&&r.contribution>0?'is-leader':undefined}>
      <td><span className={i===0?'tv-pos is-top':'tv-pos'}>{String(i+1).padStart(2,'0')}</span></td>
-     <td><span className="tv-seller"><span className="tv-seller-text"><span className="tv-seller-name">{displayName(r.seller.full_name)}</span>{r.tier&&<small><span className={'tv-tier '+r.tier}>{tierLabel(r.tier)}</span></small>}</span></span></td>
+     <td><span className="tv-seller"><span className="tv-seller-text"><span className="tv-seller-name">{displayName(r.seller.full_name)}</span>{(r.tier||r.challengeTier)&&<small>{r.tier&&<span className={'tv-tier '+r.tier}>{r.challengeTier&&r.tier==='diamante'?'Diam.':tierLabel(r.tier)}</span>}<ChallengeTier tier={r.challengeTier} short/></small>}</span></span></td>
      {showTicket&&<td className="tv-num tv-muted">{exactMoney(r.ticket)}</td>}
      <td className="tv-num tv-strong">{pct(r.contribution,1)}</td>
      <td className="tv-num tv-muted">{r.count}</td>
@@ -452,16 +467,17 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
   </header>
 
   <section className={percent?'tv-kpis':'tv-kpis has-split'} aria-label={percent?'Meta mensal e metas dos setores':'Meta mensal e indicadores do período'}>
-   <div className="tv-goal">
+   <div className={'tv-goal'+(challengeTarget>0?' has-challenge':'')}>
     <div className="tv-goal-row"><span className="tv-goal-title">{goalTitle}</span>{percent?<span>{planGoal||savedGoal?'':'Meta padrão'}</span>:<span><strong>{money(goalActual)}</strong> de <strong>{money(goalTarget)}</strong></span>}</div>
     <div className="tv-goal-row"><span className="tv-goal-value">{progress.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}% <small>alcançados</small></span><span>Faltam <strong>{percent?pct(Math.max(0,100-progress),1):money(Math.max(0,goalTarget-goalActual))}</strong></span></div>
     <div className="tv-goal-track" role="progressbar" aria-label={goalTitle} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><div style={{width:progress+'%'}}/></div>
+    {challengeTarget>0&&<div className="tv-goal-challenge"><span className="tv-goal-challenge-label">Meta desafio{percent?'':' · '+money(challengeTarget)}</span><span className="tv-goal-challenge-track" aria-hidden="true"><i style={{width:bar(challengeProgress)}}/></span><span><strong>{pct(challengeProgress,1)}</strong>{challengeProgress>=100?' · batida':' · faltam '+(percent?pct(100-challengeProgress,1):money(Math.max(0,challengeTarget-goalActual)))}</span></div>}
    </div>
    {percent?<div className="tv-metrics">{sectorStats.map(st=>{const state=goalState(st.actual,st.target);return <div className={'tv-metric tv-sector is-'+state} key={st.sector}>
-    <span><b>{sectorName(st.sector)}</b> · {st.teamMode?'equipe':sectorUnit(st.sector)}</span>
+    <span><b>{sectorName(st.sector)}</b> · {st.teamMode?'equipe':st.revenueMode?'faturamento':sectorUnit(st.sector)}</span>
     <div className="tv-sector-value"><strong>{pct(st.percent,1)}</strong>{flag(state,st.teamTier,true)}</div>
     <div className="tv-sector-track" role="progressbar" aria-label={'Meta do setor '+sectorName(st.sector)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100,st.percent))}><i style={{width:bar(st.percent)}}/></div>
-    <small>{state==='none'?'Meta não cadastrada':state==='done'?'Superada em '+pct(st.percent-100,1):state==='missed'?'Fechou em '+pct(st.percent,1):'Faltam '+pct(100-st.percent,1)} · {st.teamMode&&st.ticketPercent!==null?'ticket '+pct(st.ticketPercent,0)+' da meta':st.members.length+(st.members.length===1?' pessoa':' pessoas')}</small>
+    <small>{state==='none'?'Meta não cadastrada':state==='done'?(st.challengePercent!==null?'+'+pct(st.percent-100,1)+' da meta':'Superada em '+pct(st.percent-100,1)):state==='missed'?'Fechou em '+pct(st.percent,1):'Faltam '+pct(100-st.percent,1)} · {st.challengePercent!==null?'desafio '+pct(st.challengePercent,1):st.teamMode&&st.ticketPercent!==null?'ticket '+pct(st.ticketPercent,0)+' da meta':st.members.length+(st.members.length===1?' pessoa':' pessoas')}</small>
    </div>})}</div>:<div className="tv-metrics tv-metrics-split"><div className="tv-metrics-row">
     <div className="tv-metric"><span>Faturamento do período</span><strong>{money(periodRevenue)}</strong><small>Loja inteira {periodLabel}</small></div>
     <div className="tv-metric"><span>Ticket médio do período</span><strong>{exactMoney(periodTicket)}</strong><small>{periodCount} {periodCount===1?'venda':'vendas'} {periodLabel}</small></div>
@@ -481,18 +497,18 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
     {first?<div className="tv-podium-body">
      <div className="tv-podium-first">
       <span className="tv-podium-avatar"><TvAvatar seller={first.seller} className="xl"/><b>1º</b></span>
-      <strong>{displayName(first.seller.full_name)}</strong><span className="tv-podium-value">{percent?pct(share(first),1):money(first.revenue)}</span>{percent&&first.tier&&<span className={'tv-tier '+first.tier}>{tierLabel(first.tier)}</span>}<small>{first.count} {first.count===1?'venda':'vendas'}</small>
+      <strong>{displayName(first.seller.full_name)}</strong><span className="tv-podium-value">{percent?pct(share(first),1):money(first.revenue)}</span>{percent&&(first.tier||first.challengeTier)&&<span className="tv-tiers">{first.tier&&<span className={'tv-tier '+first.tier}>{tierLabel(first.tier)}</span>}<ChallengeTier tier={first.challengeTier}/></span>}<small>{first.count} {first.count===1?'venda':'vendas'}</small>
      </div>
      <div className="tv-podium-rest">
       {[second,third].map((r,i)=>r?<div className={'tv-podium-place place-'+(i+2)} key={r.seller.id}>
        <span className="tv-podium-avatar"><TvAvatar seller={r.seller} className="lg"/><b>{i+2}º</b></span>
-       <div className={percent?'is-stacked':undefined}><strong>{displayName(r.seller.full_name)}</strong><span className="tv-podium-value">{percent?pct(share(r),1):money(r.revenue)}{percent&&r.tier&&<span className={'tv-tier '+r.tier}>{tierLabel(r.tier)}</span>}</span><small>{r.count} {r.count===1?'venda':'vendas'}</small></div>
+       <div className={percent?'is-stacked':undefined}><strong>{displayName(r.seller.full_name)}</strong><span className="tv-podium-value">{percent?pct(share(r),1):money(r.revenue)}{percent&&r.tier&&<span className={'tv-tier '+r.tier}>{tierLabel(r.tier)}</span>}{percent&&<ChallengeTier tier={r.challengeTier}/>}</span><small>{r.count} {r.count===1?'venda':'vendas'}</small></div>
       </div>:null)}
      </div>
     </div>:<p className="tv-empty">{emptySales}</p>}
    </div>
 
-   <div className={percent?'tv-panel tv-ranking tv-percent-ranking':'tv-panel tv-ranking'}>
+   <div className={percent?'tv-panel tv-ranking tv-percent-ranking'+(displayRows.some(r=>r.challengeTier)?' has-challenge':''):'tv-panel tv-ranking'}>
     <div className="tv-panel-head"><h2>Ranking de vendas</h2><span>{percent?<>{periodCount} {periodCount===1?'venda':'vendas'} · {displayRows.filter(r=>r.count>0).length} de {displayRows.length} contribuindo{withoutSector>0&&<> · {withoutSector} sem setor</>}</>:<>{displayRows.length} {displayRows.length===1?'colaboradora':'colaboradoras'}</>}</span></div>
     <table>
      <thead>{percent
@@ -503,7 +519,7 @@ function Dashboard({data,mode='values',admin=false}:{data:ReturnType<typeof useD
      <tbody key={ranking.key} className="tv-ranking-body">{visibleRows.map((r,v)=>{const i=ranking.start+v;return <tr key={r.seller.id}>
       <td><span className={i<3?'tv-pos is-top':'tv-pos'}>{String(i+1).padStart(2,'0')}</span></td>
       <td>{percent
-       ?<span className="tv-seller"><TvAvatar seller={r.seller} className="sm"/><span className="tv-seller-text"><span className="tv-seller-name">{displayName(r.seller.full_name)}</span>{r.sector&&<small>{sectorName(r.sector)}{r.tier&&<span className={'tv-tier '+r.tier}>{tierLabel(r.tier)}</span>}</small>}</span></span>
+       ?<span className="tv-seller"><TvAvatar seller={r.seller} className="sm"/><span className="tv-seller-text"><span className="tv-seller-name">{displayName(r.seller.full_name)}</span>{r.sector&&<small>{sectorName(r.sector)}{r.tier&&<span className={'tv-tier '+r.tier}>{r.challengeTier&&r.tier==='diamante'?'Diam.':tierLabel(r.tier)}</span>}<ChallengeTier tier={r.challengeTier} short/></small>}</span></span>
        :<span className="tv-seller"><TvAvatar seller={r.seller} className="sm"/><span className="tv-seller-name">{displayName(r.seller.full_name)}</span></span>}</td>
       {percent
        ?<><td><span className="tv-percent-cell"><span className="tv-percent-bar" aria-hidden="true"><i style={{width:bar(r.contribution)}}/></span><strong>{pct(r.contribution,1)}</strong></span></td>{hasIndividual&&<td className="tv-num tv-muted">{pct(r.quota,1)}</td>}<td className="tv-num tv-muted">{r.count}</td></>
@@ -562,17 +578,30 @@ function Admin(){
  const editGoal=(g:Goal)=>{setGoal(g);setGoalDirty(true)}
  useEffect(()=>{if(goalDirty)return;const existing=data.goals.find(g=>g.month===goal.month);if(existing)setGoal(existing)},[data.goals,goal.month,goalDirty])
  const [planWeeks,setPlanWeeks]=useState<GoalWeek[]>([]),[planSaving,setPlanSaving]=useState(false)
- useEffect(()=>{if(planDirty)return;setPlanWeeks(data.goalWeeks.filter(w=>w.month===goal.month).sort((a,b)=>a.week_number-b.week_number))},[data.goalWeeks,goal.month,planDirty])
+ // Plano em edição: meta principal ou meta desafio (cada um com semanas, níveis e bônus próprios).
+ const [planKind,setPlanKind]=useState<PlanKind>('principal')
+ const isChallenge=planKind==='desafio'
+ const kindWeeks=isChallenge?data.challengeWeeks:data.goalWeeks
+ const kindName=isChallenge?'Meta desafio':'Meta principal'
+ useEffect(()=>{if(planDirty)return;setPlanWeeks(kindWeeks.filter(w=>w.month===goal.month).sort((a,b)=>a.week_number-b.week_number))},[kindWeeks,goal.month,planDirty])
+ function switchPlanKind(kind:PlanKind){
+  if(kind===planKind)return
+  if(planDirty&&!window.confirm('Há semanas não salvas na '+kindName.toLowerCase()+'. Trocar de plano e descartá-las?'))return
+  setPlanDirty(false);setPlanMonthFix(null);setPlanKind(kind)
+ }
+ // Meta mensal e bônus do plano em edição (a meta desafio usa os campos challenge_*; sem bônus próprio, vale o da principal).
+ const kindTarget=(g:Goal)=>Number(isChallenge?g.challenge_monthly_target||0:g.monthly_target)
+ const kindBonus=(g:Goal,t:Tier)=>Number(isChallenge?(t==='diamante'?g.challenge_bonus_diamante:t==='super'?g.challenge_bonus_super:g.challenge_bonus_meta)??(t==='diamante'?g.bonus_diamante??250:t==='super'?g.bonus_super??140:g.bonus_meta??70):(t==='diamante'?g.bonus_diamante??250:t==='super'?g.bonus_super??140:g.bonus_meta??70))
  useEffect(()=>{
   if(!goalDirty&&!planDirty)return
   const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}
   window.addEventListener('beforeunload',warn)
   return()=>window.removeEventListener('beforeunload',warn)
  },[goalDirty,planDirty])
- const monthWeeks=useMemo(()=>data.goalWeeks.filter(w=>w.month===goal.month).sort((a,b)=>a.week_number-b.week_number),[data.goalWeeks,goal.month])
+ const monthWeeks=useMemo(()=>kindWeeks.filter(w=>w.month===goal.month).sort((a,b)=>a.week_number-b.week_number),[kindWeeks,goal.month])
  // Bonificação por semana: nível alcançado pelo faturamento da pessoa nas datas da semana do plano.
  const bonusRows=useMemo(()=>{
-  const value=(t:Tier)=>Number(t==='diamante'?goal.bonus_diamante??250:t==='super'?goal.bonus_super??140:goal.bonus_meta??70)
+  const value=(t:Tier)=>kindBonus(goal,t)
   const team=data.sellers.filter(s=>s.active&&s.can_sell!==false&&s.sector==='checkout').map(s=>s.id)
   return data.sellers.filter(s=>s.active&&s.can_sell!==false&&s.sector).map(s=>{
    const sec=s.sector as Sector,isTeam=sec==='checkout'
@@ -580,7 +609,7 @@ function Admin(){
    const weeks=monthWeeks.map(w=>{const revenue=sumRevenue(salesIn(data.sales,isTeam?team:[s.id],w.start_date,w.end_date));const tier=tierOf(revenue,{meta:w[`${sec}_meta`],super:w[`${sec}_super`],diamante:w[`${sec}_diamante`]});return {open:w.end_date>=today(),future:w.start_date>today(),revenue,tier,bonus:tier?value(tier)/(isTeam?Math.max(team.length,1):1):0}})
    return {seller:s,sector:sec,weeks,total:weeks.reduce((n,w)=>n+(w.open?0:w.bonus),0)}
   }).sort((a,b)=>b.total-a.total||a.seller.full_name.localeCompare(b.seller.full_name,'pt-BR'))
- },[data.sellers,data.sales,monthWeeks,goal.bonus_meta,goal.bonus_super,goal.bonus_diamante])
+ },[data.sellers,data.sales,monthWeeks,goal,isChallenge]) // eslint-disable-line react-hooks/exhaustive-deps
  function newPlanWeek(list:GoalWeek[]):GoalWeek{
   const monthEnd=dateRange('month',goal.month)[1],prev=list[list.length-1]
   const start=prev?toISODate(new Date(dayMs(prev.end_date)+DAY_MS)):goal.month
@@ -592,10 +621,13 @@ function Admin(){
  const setWeekField=(i:number,field:keyof GoalWeek,value:string)=>{setPlanDirty(true);setPlanWeeks(list=>list.map((w,j)=>j===i?{...w,[field]:field==='start_date'||field==='end_date'?value:Number(value)}:w))}
  function downloadPlanTemplate(){
   // Mês sem plano: usa o último plano salvo (ex.: novembro) como modelo para preencher.
-  const latest=[...new Set(data.goalWeeks.map(w=>w.month))].sort().pop()
-  const weeks=planWeeks.length?planWeeks:latest?data.goalWeeks.filter(w=>w.month===latest).sort((a,b)=>a.week_number-b.week_number):[]
+  const source=kindWeeks.length?kindWeeks:data.goalWeeks
+  const latest=[...new Set(source.map(w=>w.month))].sort().pop()
+  const weeks=planWeeks.length?planWeeks:latest?source.filter(w=>w.month===latest).sort((a,b)=>a.week_number-b.week_number):[]
   const base=planWeeks.length?goal:{...(data.goals.find(g=>g.month===latest)||goal),month:goal.month}
-  downloadPlanWorkbook(base,weeks)
+  // Na meta desafio, a planilha traz a meta mensal e os bônus do desafio nos mesmos campos.
+  const sheetGoal=isChallenge?{...base,monthly_target:kindTarget(base),bonus_meta:kindBonus(base,'meta'),bonus_super:kindBonus(base,'super'),bonus_diamante:kindBonus(base,'diamante')}:base
+  downloadPlanWorkbook(sheetGoal,weeks,isChallenge?'_desafio':'')
  }
  async function importPlanFile(file:File){
   setParseError('');setMessage('')
@@ -605,12 +637,15 @@ function Admin(){
    if((goalDirty||planDirty)&&!window.confirm('Há alterações não salvas. Substituir pelo conteúdo da planilha?'))return
    const saved=data.goals.find(g=>g.month===plan.month)
    const baseGoal:Goal=saved||{month:plan.month,monthly_target:defaultGoal.monthly_target,daily_target:defaultGoal.daily_target}
-   setGoal({...baseGoal,...plan.goal,month:plan.month})
-   setGoalDirty(Object.keys(plan.goal).length>0)
+   // Importando na meta desafio: meta mensal e bônus da planilha vão para os campos do desafio.
+   const g=plan.goal as Partial<Goal>
+   const fromSheet:Partial<Goal>=!isChallenge?g:{...(g.monthly_target!==undefined?{challenge_monthly_target:g.monthly_target}:{}),...(g.bonus_meta!==undefined?{challenge_bonus_meta:g.bonus_meta}:{}),...(g.bonus_super!==undefined?{challenge_bonus_super:g.bonus_super}:{}),...(g.bonus_diamante!==undefined?{challenge_bonus_diamante:g.bonus_diamante}:{})}
+   setGoal({...baseGoal,...fromSheet,month:plan.month})
+   setGoalDirty(Object.keys(fromSheet).length>0)
    setPlanWeeks(plan.weeks as GoalWeek[])
    setPlanDirty(true)
-   const replacing=data.goalWeeks.some(w=>w.month===plan.month)
-   setMessage('Planilha importada: '+plan.weeks.length+(plan.weeks.length===1?' semana':' semanas')+' de '+monthLabel(plan.month)+'. Confira os valores e clique em "Salvar plano"'+(replacing?' (o plano já salvo deste mês será substituído)':'')+'. Nada foi gravado ainda.'+(plan.warnings.length?' '+plan.warnings.join(' '):''))
+   const replacing=kindWeeks.some(w=>w.month===plan.month)
+   setMessage('Planilha importada na '+kindName.toLowerCase()+': '+plan.weeks.length+(plan.weeks.length===1?' semana':' semanas')+' de '+monthLabel(plan.month)+'. Confira os valores e clique em "Salvar plano"'+(replacing?' (o plano já salvo deste mês será substituído)':'')+'. Nada foi gravado ainda.'+(plan.warnings.length?' '+plan.warnings.join(' '):''))
   }catch(e){setParseError(e instanceof Error?e.message:'Não foi possível ler a planilha.')}
  }
  // Vendas do mês do plano: busca no ERP os dias que já passaram e inclui o mês nos rankings.
@@ -661,7 +696,7 @@ function Admin(){
   const month=monthOverride||goal.month
   setPlanMonthFix(null)
   if(!supabase)return
-  const weeks=planWeeks.map((w,i)=>({...w,week_number:i+1,month:month}))
+  const weeks=planWeeks.map((w,i)=>({...w,week_number:i+1,month:month,plan:planKind}))
   for(const [i,w] of weeks.entries()){
    if(!w.start_date||!w.end_date||w.end_date<w.start_date){setParseError('Semana '+(i+1)+': a data final precisa ser igual ou posterior à inicial.');return}
    if(i>0&&w.start_date<=weeks[i-1].end_date){setParseError('Semana '+(i+1)+': começa antes do fim da semana '+i+'. As semanas não podem se sobrepor.');return}
@@ -681,17 +716,18 @@ function Admin(){
   setPlanSaving(true);setParseError('');setMessage('')
   try{
    // Regrava o plano do mês inteiro: apaga as semanas do mês e insere a versão editada.
-   const {error:delError}=await supabase.from('goal_weeks').delete().eq('month',month)
+   // Só o plano em edição (principal ou desafio) é regravado; o outro plano do mês fica como está.
+   const {error:delError}=await supabase.from('goal_weeks').delete().eq('month',month).eq('plan',planKind)
    if(delError)throw delError
    if(weeks.length){const {error}=await supabase.from('goal_weeks').insert(weeks.map(({id:_id,...w})=>w));if(error)throw error}
    let goalMsg=''
    if(goalDirty){const goalError=await persistGoal();if(goalError)throw new Error('Semanas salvas, mas a meta do mês não: '+goalError);goalMsg=' Meta mensal e bônus também salvos.'}
    setPlanDirty(false);setGoalDirty(false)
-   const saved='Plano de metas de '+monthLabel(month)+' salvo com '+weeks.length+(weeks.length===1?' semana.':' semanas.')+goalMsg
+   const saved=kindName+' de '+monthLabel(month)+' salva com '+weeks.length+(weeks.length===1?' semana.':' semanas.')+goalMsg
    setMessage(saved+' Buscando as vendas do mês no ERP...')
    await data.load()
    setMessage(saved+(await fetchMonthSales(month,weeks)))
-  }catch(e){setParseError((e instanceof Error?e.message:'Falha ao salvar o plano.')+' Se a tabela goal_weeks não existir, execute a migração supabase/migrations/20261112020000_goal_plan.sql.')}
+  }catch(e){setParseError((e instanceof Error?e.message:'Falha ao salvar o plano.')+' Se faltar a coluna "plan", execute a migração supabase/migrations/20261214120000_goal_challenge.sql.')}
   finally{setPlanSaving(false)}
  }
  async function logout(){await supabase?.auth.signOut();nav('/admin/login')}
@@ -772,16 +808,16 @@ function Admin(){
  async function persistGoal():Promise<string|null>{
   if(!supabase)return 'Supabase não configurado.'
   const base={month:goal.month,monthly_target:goal.monthly_target,daily_target:goal.daily_target}
-  const full={...base,bonus_meta:goal.bonus_meta??70,bonus_super:goal.bonus_super??140,bonus_diamante:goal.bonus_diamante??250,growth_salao:goal.growth_salao??null,growth_digital:goal.growth_digital??null,growth_checkout:goal.growth_checkout??null}
+  const full={...base,bonus_meta:goal.bonus_meta??70,bonus_super:goal.bonus_super??140,bonus_diamante:goal.bonus_diamante??250,growth_salao:goal.growth_salao??null,growth_digital:goal.growth_digital??null,growth_checkout:goal.growth_checkout??null,challenge_monthly_target:goal.challenge_monthly_target||null,challenge_bonus_meta:goal.challenge_bonus_meta??null,challenge_bonus_super:goal.challenge_bonus_super??null,challenge_bonus_diamante:goal.challenge_bonus_diamante??null}
   let {error}=await supabase.from('goals').upsert(full,{onConflict:'month'})
-  if(error&&/bonus_|growth_/.test(error.message))({error}=await supabase.from('goals').upsert(base,{onConflict:'month'}))
+  if(error&&/bonus_|growth_|challenge_/.test(error.message))({error}=await supabase.from('goals').upsert(base,{onConflict:'month'}))
   return error?error.message:null
  }
  async function saveGoal(e:FormEvent){e.preventDefault();if(!supabase)return
   const base={month:goal.month,monthly_target:goal.monthly_target,daily_target:goal.daily_target}
-  const full={...base,bonus_meta:goal.bonus_meta??70,bonus_super:goal.bonus_super??140,bonus_diamante:goal.bonus_diamante??250,growth_salao:goal.growth_salao??null,growth_digital:goal.growth_digital??null,growth_checkout:goal.growth_checkout??null}
+  const full={...base,bonus_meta:goal.bonus_meta??70,bonus_super:goal.bonus_super??140,bonus_diamante:goal.bonus_diamante??250,growth_salao:goal.growth_salao??null,growth_digital:goal.growth_digital??null,growth_checkout:goal.growth_checkout??null,challenge_monthly_target:goal.challenge_monthly_target||null,challenge_bonus_meta:goal.challenge_bonus_meta??null,challenge_bonus_super:goal.challenge_bonus_super??null,challenge_bonus_diamante:goal.challenge_bonus_diamante??null}
   let {error}=await supabase.from('goals').upsert(full,{onConflict:'month'})
-  if(error&&/bonus_|growth_/.test(error.message)){({error}=await supabase.from('goals').upsert(base,{onConflict:'month'}));if(!error){setGoalDirty(false);setMessage('Meta mensal salva. Para gravar bonificações e aumento por setor, execute a migração 20261112020000_goal_plan.sql.');await data.load();return}}
+  if(error&&/bonus_|growth_|challenge_/.test(error.message)){({error}=await supabase.from('goals').upsert(base,{onConflict:'month'}));if(!error){setGoalDirty(false);setMessage('Meta mensal salva. Para gravar bonificações e aumento por setor, execute a migração 20261112020000_goal_plan.sql.');await data.load();return}}
   if(error)setParseError(error.message);else{setMessage('Meta mensal salva.');setGoalDirty(false)}
   await data.load()}
  async function addRecognition(e:FormEvent){e.preventDefault();if(!supabase)return;const {error}=await supabase.from('recognitions').insert({seller_id:recSeller,stars:recStars,kind:recKind,title:recTitle,description:recDescription,recognized_at:today()});setMessage(error?.message||'Reconhecimento publicado no painel.');if(!error){setRecTitle('');setRecDescription('');setRecStars(1);await data.load()}}
@@ -793,33 +829,38 @@ function Admin(){
  {tab==='sellers'&&<><div className="admin-panel"><h2>Cadastrar colaboradora</h2><form className="inline-form" onSubmit={addSeller}><label>Nome completo<input value={sellerName} onChange={e=>setSellerName(e.target.value)} required placeholder="Nome da vendedora"/></label><label>E-mail (opcional)<input type="email" value={sellerEmail} onChange={e=>setSellerEmail(e.target.value)} placeholder="email@loja.com"/></label><label>Setor<select value={sellerSector} onChange={e=>setSellerSector(e.target.value as Sector)}><option value="salao">Salão</option><option value="digital">Digital</option><option value="checkout">Checkout</option></select></label><label className="seller-sales-toggle"><input type="checkbox" checked={sellerCanSell} onChange={e=>setSellerCanSell(e.target.checked)}/> Participa das vendas (pódio e ranking)</label><button className="btn primary"><Plus size={16}/> Cadastrar</button></form></div><div className="admin-panel"><h2>Fotos do ranking</h2><p>Adicione a foto de cada colaboradora para o pódio de destaque.</p><form className="inline-form" onSubmit={uploadPhoto}><label>Colaboradora<select value={photoSeller} onChange={e=>setPhotoSeller(e.target.value)} required><option value="">Selecione</option>{data.sellers.map(s=><option key={s.id} value={s.id}>{displayName(s.full_name)}</option>)}</select></label><label>Imagem<input id="seller-photo" type="file" accept="image/*" required/></label><button className="btn primary"><ImagePlus size={16}/> Enviar foto</button></form></div><div className="admin-panel"><h2>Equipe cadastrada · {data.sellers.length}</h2><div className="seller-list">{data.sellers.map((s,i)=><div className="seller-list-item" key={s.id}><Avatar seller={s} index={i}/><div><strong>{displayName(s.full_name)}</strong><small>{s.email||'Sem e-mail cadastrado'}</small><small>{s.can_sell===false?'Somente boas ações':'Participa do ranking de vendas'} · Setor: {s.sector?sectorLabel(s.sector):'Não definido'}</small><select aria-label={'Setor de '+s.full_name} value={s.sector||''} onChange={e=>e.target.value&&updateSellerSector(s,e.target.value as Sector)}><option value="">Definir setor</option><option value="salao">Salão</option><option value="digital">Digital</option><option value="checkout">Checkout</option></select></div><button type="button" className={s.can_sell===false?'sales-link-off':'sales-link-on'} onClick={()=>toggleSellerSales(s)}>{s.can_sell===false?'Incluir nas vendas':'Vendedora'}</button><span className={s.active?'active-status':'inactive-status'}>{s.active?'ATIVA':'INATIVA'}</span></div>)}</div></div></>}
  {tab==='goals'&&<>
  <div className="admin-panel">
-  <div className="panel-head"><div><h2>Plano de meta comercial · {monthLabel(goal.month)}</h2><p>Cada semana tem datas próprias, como no plano impresso. A TV calcula as metas do filtro escolhido somando os dias de cada semana que caem no período.</p></div>
+  <div className="panel-head"><div><h2>Plano de meta comercial · {monthLabel(goal.month)}</h2><p>Cada semana tem datas próprias, como no plano impresso. A TV calcula as metas do filtro escolhido somando os dias de cada semana que caem no período. O mês pode ter duas metas: a principal e a meta desafio, cada uma com seus níveis e bônus.</p></div>
    <label className="plan-month">Mês<input type="month" value={goal.month.slice(0,7)} onChange={e=>{if(!e.target.value)return;if((goalDirty||planDirty)&&!window.confirm('Há alterações não salvas no plano de '+monthLabel(goal.month)+'. Trocar de mês e descartá-las?'))return;const month=e.target.value+'-01';const existing=data.goals.find(g=>g.month===month);setGoalDirty(false);setPlanDirty(false);setGoal(existing||{month,monthly_target:defaultGoal.monthly_target,daily_target:defaultGoal.daily_target})}}/></label></div>
-  <div className="plan-import"><button type="button" className="btn secondary" onClick={downloadPlanTemplate}><Download size={16}/> Baixar planilha modelo</button><label className="btn secondary plan-import-file"><FileSpreadsheet size={16}/> Importar planilha<input type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importPlanFile(f)}}/></label><span>Baixe o modelo com o plano {planWeeks.length?'deste mês':'do último mês cadastrado'}, ajuste no Excel e importe: as semanas, a meta mensal e os bônus preenchem a tela para conferência.</span></div>
+  <div className="plan-kinds" role="tablist" aria-label="Plano do mês">{(['principal','desafio'] as PlanKind[]).map(k=>{const n=(k==='desafio'?data.challengeWeeks:data.goalWeeks).filter(w=>w.month===goal.month).length,t=Number(k==='desafio'?goal.challenge_monthly_target||0:goal.monthly_target);return <button type="button" role="tab" key={k} aria-selected={planKind===k} className={planKind===k?'active':''} onClick={()=>switchPlanKind(k)}><b>{k==='desafio'?'Meta desafio':'Meta principal'}</b><small>{t>0?money(t):'sem meta mensal'} · {n?n+(n===1?' semana':' semanas'):'sem semanas'}</small></button>})}</div>
+  <div className="plan-import"><button type="button" className="btn secondary" onClick={downloadPlanTemplate}><Download size={16}/> Baixar planilha modelo</button><label className="btn secondary plan-import-file"><FileSpreadsheet size={16}/> Importar planilha<input type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importPlanFile(f)}}/></label><span>Baixe o modelo com o plano {planWeeks.length?'deste mês':'do último mês cadastrado'}, ajuste no Excel e importe: as semanas, a meta mensal e os bônus preenchem a {kindName.toLowerCase()} para conferência.</span></div>
   <div className="plan-erp" role="status"><div><strong>Vendas de {monthLabel(goal.month)}</strong><span>{monthSalesStatus.past===0?'O mês ainda não começou: as vendas entram sozinhas a cada 5 minutos.':monthSalesStatus.withSales+' de '+monthSalesStatus.past+(monthSalesStatus.past===1?' dia até hoje com vendas.':' dias até hoje com vendas.')+' Ao salvar o plano, os dias que já passaram são buscados no ERP.'}</span></div><button type="button" className="btn secondary" disabled={erpFetching||monthSalesStatus.past===0} onClick={fetchMonthSalesNow}><RefreshCw size={16}/> {erpFetching?'Buscando no ERP...':'Buscar vendas do ERP deste mês'}</button></div>
-  {planWeeks.length===0&&<p className="plan-empty">Nenhuma semana cadastrada para este mês. Adicione a primeira semana do plano.</p>}
+  {planWeeks.length===0&&<p className="plan-empty">{isChallenge?'Nenhuma semana na meta desafio deste mês. Sem semanas, a TV mostra só a meta principal.':'Nenhuma semana cadastrada para este mês. Adicione a primeira semana do plano.'}</p>}
   {planWeeks.map((w,i)=><fieldset className="plan-week" key={i}>
    <legend>{i+1}ª semana</legend>
    <div className="plan-week-dates"><label>Início<input type="date" value={w.start_date} onChange={e=>setWeekField(i,'start_date',e.target.value)} required/></label><label>Fim<input type="date" value={w.end_date} onChange={e=>setWeekField(i,'end_date',e.target.value)} required/></label><span>{w.start_date&&w.end_date&&w.end_date>=w.start_date?spanDays(w.start_date,w.end_date)+' dias':''}</span><button type="button" className="btn secondary" onClick={()=>{setPlanDirty(true);setPlanWeeks(list=>list.filter((_,j)=>j!==i))}}><X size={14}/> Remover semana</button></div>
    {planFieldGroups.map(([title,fields])=><div className="plan-group" key={title}><strong>{title}</strong><div className="plan-fields">{fields.map(([field,label])=><label key={field}>{label}<input type="number" min="0" step="0.01" value={w[field]} onChange={e=>setWeekField(i,field,e.target.value)}/></label>)}</div></div>)}
   </fieldset>)}
   {planMonthFix&&<div className="plan-fix"><span>Estas semanas são de <b>{monthLabel(planMonthFix)}</b>.</span><button type="button" className="btn primary" disabled={planSaving} onClick={()=>savePlanAs(planMonthFix)}>Salvar como plano de {monthLabel(planMonthFix)}</button></div>}
-  {(planDirty||goalDirty)&&<div className="plan-dirty" role="status">Alterações não salvas. Elas ficam na tela mesmo com a atualização automática; clique em "Salvar plano" para gravar.</div>}
-  <div className="plan-actions"><button type="button" className="btn secondary" onClick={()=>{setPlanDirty(true);setPlanWeeks(list=>[...list,newPlanWeek(list)])}}><Plus size={16}/> Adicionar semana</button><button type="button" className="btn primary" disabled={planSaving} onClick={()=>void savePlan()}>{planSaving?'Salvando...':'Salvar plano'} <ChevronRight size={16}/></button>{planWeeks.length>0&&<span className="plan-total">Meta da loja somada: {money(planWeeks.reduce((n,w)=>n+Number(w.store_target||0),0))}</span>}</div>
+  {(planDirty||goalDirty)&&<div className="plan-dirty" role="status">Alterações não salvas. Elas ficam na tela mesmo com a atualização automática; clique em "Salvar {kindName.toLowerCase()}" para gravar.</div>}
+  <div className="plan-actions"><button type="button" className="btn secondary" onClick={()=>{setPlanDirty(true);setPlanWeeks(list=>[...list,newPlanWeek(list)])}}><Plus size={16}/> Adicionar semana</button><button type="button" className="btn primary" disabled={planSaving} onClick={()=>void savePlan()}>{planSaving?'Salvando...':'Salvar '+kindName.toLowerCase()} <ChevronRight size={16}/></button>{planWeeks.length>0&&<span className="plan-total">Meta da loja somada: {money(planWeeks.reduce((n,w)=>n+Number(w.store_target||0),0))}</span>}</div>
  </div>
  <div className="admin-panel">
-  <h2>Bonificações · {monthLabel(goal.month)}</h2>
-  <p>Nível alcançado por semana com o faturamento de cada pessoa: Meta {money(Number(goal.bonus_meta??70))}, Super {money(Number(goal.bonus_super??140))} e Diamante {money(Number(goal.bonus_diamante??250))}. No Checkout, o nível é da equipe e o bônus é dividido entre as vendedoras do setor. Semanas em andamento ainda não entram no total.</p>
-  {monthWeeks.length===0?<p className="plan-empty">Cadastre e salve o plano do mês para ver as bonificações.</p>:<div className="table-wrap"><table className="bonus-table"><thead><tr><th>Colaboradora</th><th>Setor</th>{monthWeeks.map(w=><th key={w.week_number}>{w.week_number}ª sem.<br/><small>{new Date(w.start_date+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit'})} a {new Date(w.end_date+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</small></th>)}<th>Total</th></tr></thead><tbody>{bonusRows.map(r=><tr key={r.seller.id}><td>{displayName(r.seller.full_name)}</td><td>{sectorName(r.sector)}</td>{r.weeks.map((w,i)=><td key={i} className={w.future?'bonus-future':''}>{w.future?'—':w.tier?<><span className={'bonus-tier '+w.tier}>{tierLabel(w.tier)}</span> {money(w.bonus)}{w.open&&<small> parcial</small>}</>:<span className="bonus-none">{w.open?'em andamento':'sem nível'}</span>}</td>)}<td className="money-cell">{money(r.total)}</td></tr>)}</tbody></table></div>}
+  <h2>Bonificações · {kindName} · {monthLabel(goal.month)}</h2>
+  <p>Nível alcançado por semana com o faturamento de cada pessoa: Meta {money(kindBonus(goal,'meta'))}, Super {money(kindBonus(goal,'super'))} e Diamante {money(kindBonus(goal,'diamante'))}. No Checkout, o nível é da equipe e o bônus é dividido entre as vendedoras do setor. Semanas em andamento ainda não entram no total.</p>
+  {monthWeeks.length===0?<p className="plan-empty">Cadastre e salve a {kindName.toLowerCase()} do mês para ver as bonificações.</p>:<div className="table-wrap"><table className="bonus-table"><thead><tr><th>Colaboradora</th><th>Setor</th>{monthWeeks.map(w=><th key={w.week_number}>{w.week_number}ª sem.<br/><small>{new Date(w.start_date+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit'})} a {new Date(w.end_date+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</small></th>)}<th>Total</th></tr></thead><tbody>{bonusRows.map(r=><tr key={r.seller.id}><td>{displayName(r.seller.full_name)}</td><td>{sectorName(r.sector)}</td>{r.weeks.map((w,i)=><td key={i} className={w.future?'bonus-future':''}>{w.future?'—':w.tier?<><span className={'bonus-tier '+w.tier}>{tierLabel(w.tier)}</span> {money(w.bonus)}{w.open&&<small> parcial</small>}</>:<span className="bonus-none">{w.open?'em andamento':'sem nível'}</span>}</td>)}<td className="money-cell">{money(r.total)}</td></tr>)}</tbody></table></div>}
  </div>
  <div className="admin-panel narrow-panel"><h2>Meta mensal, bonificações e aumento por setor</h2><p>Valores do mês selecionado acima.</p><form onSubmit={saveGoal} className="stack-form">
   <label>Meta mensal da loja (R$)<input type="number" min="0" step="0.01" value={goal.monthly_target} onChange={e=>editGoal({...goal,monthly_target:Number(e.target.value)})} required/></label>
   <label>Meta diária (R$)<input type="number" min="0" step="0.01" value={goal.daily_target} onChange={e=>editGoal({...goal,daily_target:Number(e.target.value)})} required/></label>
   <div className="plan-fields"><label>Bônus Meta (R$)<input type="number" min="0" step="0.01" value={goal.bonus_meta??70} onChange={e=>editGoal({...goal,bonus_meta:Number(e.target.value)})}/></label><label>Bônus Super (R$)<input type="number" min="0" step="0.01" value={goal.bonus_super??140} onChange={e=>editGoal({...goal,bonus_super:Number(e.target.value)})}/></label><label>Bônus Diamante (R$)<input type="number" min="0" step="0.01" value={goal.bonus_diamante??250} onChange={e=>editGoal({...goal,bonus_diamante:Number(e.target.value)})}/></label></div>
+  <fieldset className="plan-challenge"><legend>Meta desafio (opcional)</legend><p>Segunda meta do mês. Bônus em branco usam os valores acima.</p>
+   <label>Meta mensal desafio (R$)<input type="number" min="0" step="0.01" value={goal.challenge_monthly_target??''} onChange={e=>editGoal({...goal,challenge_monthly_target:e.target.value===''?null:Number(e.target.value)})}/></label>
+   <div className="plan-fields"><label>Bônus Meta (R$)<input type="number" min="0" step="0.01" value={goal.challenge_bonus_meta??''} placeholder={String(goal.bonus_meta??70)} onChange={e=>editGoal({...goal,challenge_bonus_meta:e.target.value===''?null:Number(e.target.value)})}/></label><label>Bônus Super (R$)<input type="number" min="0" step="0.01" value={goal.challenge_bonus_super??''} placeholder={String(goal.bonus_super??140)} onChange={e=>editGoal({...goal,challenge_bonus_super:e.target.value===''?null:Number(e.target.value)})}/></label><label>Bônus Diamante (R$)<input type="number" min="0" step="0.01" value={goal.challenge_bonus_diamante??''} placeholder={String(goal.bonus_diamante??250)} onChange={e=>editGoal({...goal,challenge_bonus_diamante:e.target.value===''?null:Number(e.target.value)})}/></label></div>
+  </fieldset>
   <div className="plan-fields"><label>Aumento Salão (%)<input type="number" step="0.01" value={goal.growth_salao??''} onChange={e=>editGoal({...goal,growth_salao:e.target.value===''?null:Number(e.target.value)})}/></label><label>Aumento Digital (%)<input type="number" step="0.01" value={goal.growth_digital??''} onChange={e=>editGoal({...goal,growth_digital:e.target.value===''?null:Number(e.target.value)})}/></label><label>Aumento Checkout (%)<input type="number" step="0.01" value={goal.growth_checkout??''} onChange={e=>editGoal({...goal,growth_checkout:e.target.value===''?null:Number(e.target.value)})}/></label></div>
   <button className="btn primary">Salvar meta do mês <ChevronRight size={16}/></button></form></div>
 </>}
- {tab==='reports'&&<Reports sellers={data.sellers} sales={data.sales} recognitions={data.recognitions} goalWeeks={data.goalWeeks}/>}
+ {tab==='reports'&&<Reports sellers={data.sellers} sales={data.sales} recognitions={data.recognitions} goalWeeks={data.goalWeeks} challengeWeeks={data.challengeWeeks}/>}
  {tab==='integrations'&&<ErpIntegration sellers={data.sellers} onPublished={()=>void data.load()}/>}
  {tab==='recognitions'&&<><div className="admin-panel narrow-panel"><h2>Registrar reconhecimento</h2><p>As estrelas reconhecem boas práticas e ideias implementadas. Elas não alteram a classificação de vendas.</p><form className="stack-form" onSubmit={addRecognition}><label>Colaboradora<select required value={recSeller} onChange={e=>setRecSeller(e.target.value)}><option value="">Selecione</option>{data.sellers.map(s=><option key={s.id} value={s.id}>{displayName(s.full_name)}</option>)}</select></label><label>Categoria<select value={recKind} onChange={e=>setRecKind(e.target.value)}><option value="boas_praticas">Boa prática</option><option value="ideia_implementada">Ideia implementada</option></select></label><label>Título<input value={recTitle} onChange={e=>setRecTitle(e.target.value)} required placeholder="Ex.: Organização do estoque"/></label><label>O que foi feito?<textarea rows={4} value={recDescription} onChange={e=>setRecDescription(e.target.value)} required placeholder="Descreva a contribuição da colaboradora..."/></label><label>Estrelas concedidas<div className="star-picker">{[1,2,3,4,5].map(n=><button type="button" key={n} onClick={()=>setRecStars(n)} className={n<=recStars?'chosen':''}><Star fill={n<=recStars?'currentColor':'none'}/></button>)}</div></label><button className="btn primary">Publicar reconhecimento <Star size={16}/></button></form></div><div className="admin-panel"><h2>Reconhecimentos registrados</h2>{data.recognitions.map(r=><div className="recognition-row" key={r.id}><div><strong>{r.title}</strong><p>{r.description}</p><small>{displayName(data.sellers.find(s=>s.id===r.seller_id)?.full_name||'Colaboradora')} · {r.kind==='ideia_implementada'?'Ideia implementada':'Boa prática'}</small></div><span className="stars-cell">{'★'.repeat(r.stars)}</span></div>)}</div></>}
  </main></div>
