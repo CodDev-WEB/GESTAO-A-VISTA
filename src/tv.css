@@ -81,7 +81,7 @@
 .tv-panel{min-height:0;min-width:0;border-radius:1.6em;padding:2.8em 3.2em;display:flex;flex-direction:column;overflow:hidden}
 .tv-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:1em;margin-bottom:1.6em}
 .tv-panel-head h2,.tv-recents h2{font:800 2.8em Manrope,sans-serif;letter-spacing:-.01em}
-.tv-panel-head span{font-size:2em;color:var(--tv-muted);white-space:nowrap}
+.tv-panel-head span{font-size:2em;color:var(--tv-muted);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tv-empty{font-size:2.1em;color:var(--tv-muted);padding:1em 0}
 .tv-empty-card{background:var(--tv-white);border-radius:.57em;padding:.8em .76em}
 
@@ -300,3 +300,21 @@
 .tv-has-split .tv-recents article{padding:1em 1.6em}
 .tv-has-split .tv-actions li{height:4.8em}
 .tv-has-ticker{padding-bottom:2em}
+
+/* Meta desafio: linha extra no bloco da meta e selo próprio nos rankings */
+.tv-goal.has-challenge{padding:2em 3.6em 1.9em}
+.tv-goal.has-challenge .tv-goal-row{font-size:1.9em}
+.tv-goal-challenge{display:flex;align-items:center;gap:1em;font-size:1.65em;color:var(--tv-turquoise-ink);white-space:nowrap}
+.tv-goal-challenge strong{color:var(--tv-navy)}
+.tv-goal-challenge-label{font-weight:800;color:var(--tv-navy)}
+.tv-goal-challenge-track{flex:1;min-width:3em;height:.5em;background:var(--tv-turquoise-text);border-radius:.5em;overflow:hidden}
+.tv-goal-challenge-track i{display:block;height:100%;background:var(--tv-navy);border-radius:.5em}
+.tv-tier.tv-challenge{background:transparent;color:var(--tv-navy);box-shadow:inset 0 0 0 .14em var(--tv-navy)}
+.tv-tier.tv-challenge.diamante{background:var(--tv-yellow);box-shadow:inset 0 0 0 .14em var(--tv-navy)}
+.tv-tiers{display:flex;gap:.35em;justify-content:center;flex-wrap:wrap}
+.tv-podium-first .tv-tiers .tv-tier{margin-top:0}
+.tv-podium-first .tv-tiers{margin-top:.1em}
+.tv-podium-first .tv-tiers .tv-tier{font-size:1.5em}
+.tv-seller-text small:has(.tv-challenge){gap:.35em}
+.tv-seller-text small .tv-challenge{padding:0 .4em}
+.tv-percent-ranking.has-challenge th:nth-child(3){width:9em}

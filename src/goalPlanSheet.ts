@@ -68,8 +68,8 @@ export function buildPlanWorkbook(goal: PlanGoal, weeks: PlanWeek[]) {
   return wb
 }
 
-export function downloadPlanWorkbook(goal: PlanGoal, weeks: PlanWeek[]) {
-  XLSX.writeFile(buildPlanWorkbook(goal, weeks), `plano-de-metas_${goal.month.slice(0, 7)}.xlsx`)
+export function downloadPlanWorkbook(goal: PlanGoal, weeks: PlanWeek[], suffix = '') {
+  XLSX.writeFile(buildPlanWorkbook(goal, weeks), `plano-de-metas_${goal.month.slice(0, 7)}${suffix}.xlsx`)
 }
 
 const norm = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
